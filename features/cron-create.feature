@@ -209,8 +209,10 @@ Feature: ee cron create
     Then the command should fail
       And there should be 0 cron jobs for "bh-cron-command-1.test" with command containing "bh-cron-command-empty"
 
+  # Regression check: a failed config write was ignored, so the command printed success and restarted the scheduler on a config without the change.
   @destructive
   Scenario: A create whose config cannot be written fails and keeps no job
+    # The first job makes sure the scheduler runs and has a config to break.
     When I run "bin/ee cron create host --command='echo bh-cron-command-unwritable-before' --schedule='@daily'"
     Then the command should succeed
     Given the cron config cannot be written
@@ -221,5 +223,4 @@ Feature: ee cron create
       And STDERR should contain "Error: Cron not created: the cron scheduler config could not be written."
       And STDOUT should not contain "Success"
       And there should be 0 cron jobs for "host" with command containing "bh-cron-command-unwritable-create"
-      And the file "{CRON_CONFIG}.tmp" should not exist
       And the docker container "services_global-cron_1" should not have been restarted since "{STARTED}"

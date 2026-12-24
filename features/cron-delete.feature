@@ -63,6 +63,7 @@ Feature: ee cron delete
     Then the command should fail
       And STDERR should contain "Too many positional arguments: 999999"
 
+  # Regression check: a failed config write was ignored, so the command printed success and restarted the scheduler on a config without the change.
   @destructive
   Scenario: A delete whose config cannot be written fails and keeps the job
     When I run "bin/ee cron create host --command='echo bh-cron-command-unwritable-delete' --schedule='@daily'"

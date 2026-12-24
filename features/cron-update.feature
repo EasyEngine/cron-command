@@ -232,6 +232,7 @@ Feature: ee cron update
       And STDERR should contain "The cron command cannot be empty."
       And the cron job "{ID}" should have command "sh -c 'echo bh-cron-command-upd-wrapped'"
 
+  # Regression check: a failed config write was ignored, so the command printed success and restarted the scheduler on a config without the change.
   @destructive
   Scenario: An update whose config cannot be written fails and keeps the old values
     When I run "bin/ee cron create host --command='echo bh-cron-command-unwritable-update' --schedule='@daily'"
@@ -244,4 +245,6 @@ Feature: ee cron update
       And STDOUT should not contain "Success"
       And the cron job "{ID}" should have schedule "@daily"
       And the cron job "{ID}" should have command "sh -c 'echo bh-cron-command-unwritable-update'"
+      And the cron job "{ID}" should have site_url "host"
+      And the cron job "{ID}" should have an empty user
       And the docker container "services_global-cron_1" should not have been restarted since "{STARTED}"

@@ -116,7 +116,9 @@ class Cron_Command extends EE_Command {
 
 		$this->update_config_or_undo(
 			function () use ( $id ) {
-				Cron::find( $id )->delete();
+				$cron     = new Cron();
+				$cron->id = $id;
+				$cron->delete();
 			},
 			'created'
 		);
@@ -565,7 +567,12 @@ class Cron_Command extends EE_Command {
 			return;
 		}
 
-		$undo();
-		EE::error( "Cron not $action: the cron scheduler config could not be written." );
+		$message = "Cron not $action: the cron scheduler config could not be written.";
+		try {
+			$undo();
+		} catch ( \Exception $e ) {
+			$message .= ' Its DB change could not be undone either: ' . $e->getMessage();
+		}
+		EE::error( $message );
 	}
 }
