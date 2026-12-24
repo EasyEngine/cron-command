@@ -6,13 +6,27 @@ use EE;
 use EE\Model\Cron;
 
 /**
- * Generates cron config from DB
+ * Writes the cron config from the DB and restarts the scheduler to load it.
+ *
+ * @return bool False if the config could not be written; the scheduler then keeps its old config.
  */
 function update_cron_config() {
 
-	$config = generate_cron_config();
-	file_put_contents( EE_SERVICE_DIR . '/cron/conf/config.ini', $config );
+	$config_file = EE_SERVICE_DIR . '/cron/conf/config.ini';
+	// Written aside and renamed over, so a failed write (disk full) never leaves a truncated config behind.
+	$temp_file = $config_file . '.tmp';
+
+	if ( false === @file_put_contents( $temp_file, generate_cron_config() ) || ! @rename( $temp_file, $config_file ) ) {
+		$error = error_get_last();
+		@unlink( $temp_file );
+		EE::warning( "Unable to write $config_file: " . ( $error ? $error['message'] : 'unknown error' ) );
+
+		return false;
+	}
+
 	\EE_DOCKER::restart_container( EE_CRON_SCHEDULER );
+
+	return true;
 }
 
 /**

@@ -2,7 +2,7 @@
 
 Run like the other package suites: replace a core checkout's `features/` with this package's (`rm -rf features && cp -R <package>/features features`, as the workflow does; copying over it would keep core's own `cli.feature`, whose scenario runs `ee cli self-uninstall --yes`) and run `vendor/bin/behat` from the core root as root. Useful tag filter: `--tags='~@destructive'` (never stops, removes or deliberately breaks the shared scheduler; every cron change still restarts it and regenerates the config, and before v4.13.1, on a machine with no other cron jobs, the scheduler was removed or restart-looped when the suite's last job went). Don't use `--stop-on-failure` or interrupt a run: Behat then skips the `@AfterFeature` cleanup that restores the scheduler and deletes the suite's sites.
 
-Totals: 7 features, 112 scenarios (outline examples expanded). `@destructive`: 8, `@le`: 0, `@remote`: 0. No `@known-bug` scenarios ship here: the 8 scenario rows written for the open bugs listed under Known bugs are held back until their fixes land and then return as regular scenarios. Neither Let's Encrypt nor rclone is involved in cron-command.
+Totals: 7 features, 115 scenarios (outline examples expanded). `@destructive`: 11, `@le`: 0, `@remote`: 0. No `@known-bug` scenarios ship here: the 8 scenario rows written for the open bugs listed under Known bugs are held back until their fixes land and then return as regular scenarios. Neither Let's Encrypt nor rclone is involved in cron-command.
 
 Estimated runtime: about 30 minutes for the full suite, dominated by site creation (about 18 php/html sites and one WordPress site), site deletion, the scheduler restart on every cron change, and the schedule-driven waits (two minute-boundary waits, several 10 to 30 second stay-up checks).
 
@@ -69,6 +69,7 @@ Environment: sites are `bh-cron-command-<n>.test` (n = 1 to 16). Host jobs carry
 |---|---|
 | `cron` table rows (site_url, command, schedule, user) | every create/update/delete scenario via sqlite steps |
 | Config `{EE_ROOT_DIR}/services/cron/conf/config.ini`: job type, schedule, command, user, container, no-overlap | cron-create.feature, cron-update.feature, cron-delete.feature, cron-scheduler.feature config steps |
+| A config write that fails (here: a directory in place of `config.ini`, which fails even for root) makes create/update/delete fail, undo their DB change and leave the scheduler alone | cron-create.feature: "A create whose config cannot be written fails and keeps no job"; cron-update.feature: "An update whose config cannot be written fails and keeps the old values"; cron-delete.feature: "A delete whose config cannot be written fails and keeps the job" (all `@destructive`; an after-scenario hook puts the config back) |
 | Scheduler restart on create/update/delete | cron-scheduler.feature: first scenario; cron-update.feature and cron-delete.feature first scenarios |
 | Ofelia registers the job (and doesn't log "Failed to register job" for it) | cron-scheduler.feature: "Creating a job restarts the scheduler with the new config and ofelia registers it" |
 | Jobs actually fire on schedule (as the configured user, second-zero semantics) | cron-scheduler.feature: "A site job runs on schedule ...", "A five-field schedule fires at second zero, not every second" |
