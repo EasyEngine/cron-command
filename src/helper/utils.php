@@ -4,15 +4,37 @@ namespace EE\Cron\Utils;
 
 use EE;
 use EE\Model\Cron;
+use Symfony\Component\Filesystem\Exception\IOException;
+use Symfony\Component\Filesystem\Filesystem;
 
 /**
- * Generates cron config from DB
+ * Writes the cron config from the DB and restarts the scheduler to load it.
+ *
+ * @return bool False if the config could not be written; the scheduler then keeps its old config.
  */
 function update_cron_config() {
 
-	$config = generate_cron_config();
-	file_put_contents( EE_SERVICE_DIR . '/cron/conf/config.ini', $config );
+	$config_file = EE_SERVICE_DIR . '/cron/conf/config.ini';
+
+	// dumpFile() would create a missing dir, which the cron volume's symlink later fails on.
+	if ( ! is_dir( dirname( $config_file ) ) ) {
+		EE::warning( "Unable to write $config_file: its directory does not exist." );
+
+		return false;
+	}
+
+	try {
+		// Written to a temp file and renamed over, so a failed write (disk full) never leaves a truncated config behind.
+		( new Filesystem() )->dumpFile( $config_file, generate_cron_config() );
+	} catch ( IOException $e ) {
+		EE::warning( "Unable to write $config_file: " . $e->getMessage() );
+
+		return false;
+	}
+
 	\EE_DOCKER::restart_container( EE_CRON_SCHEDULER );
+
+	return true;
 }
 
 /**

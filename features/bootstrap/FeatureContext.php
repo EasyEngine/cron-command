@@ -98,6 +98,13 @@ class FeatureContext implements Context
 	const TEST_PREFIX = 'bh-cron-command-';
 
 	/**
+	 * Content of the cron config while a scenario keeps it unwritable, null otherwise.
+	 *
+	 * @var string|null
+	 */
+	private $saved_cron_config = null;
+
+	/**
 	 * Initializes context.
 	 */
 	public function __construct()
@@ -847,6 +854,19 @@ class FeatureContext implements Context
 		}
 	}
 
+	/**
+	 * @Then the docker container :name should not have been restarted since :start
+	 */
+	public function theDockerContainerShouldNotHaveBeenRestartedSince( $name, $start )
+	{
+		$name  = $this->replaceVariables( $name );
+		$start = $this->replaceVariables( $start );
+		$now   = self::inspect( $name, '{{.State.StartedAt}}' );
+		if ( $now !== $start ) {
+			throw new Exception( "Container $name was restarted or removed (started at $start, now " . var_export( $now, true ) . ').' );
+		}
+	}
+
 	private static function logsSinceStart( $name )
 	{
 		$since = self::inspect( $name, '{{.State.StartedAt}}' );
@@ -1224,6 +1244,37 @@ class FeatureContext implements Context
 	}
 
 	/* ---------- Cron config (ofelia config.ini) ---------- */
+
+	/**
+	 * A non-empty directory in place of the config fails the write even for root.
+	 *
+	 * @Given the cron config cannot be written
+	 */
+	public function theCronConfigCannotBeWritten()
+	{
+		$path                    = self::cronConfigPath();
+		$this->saved_cron_config = file_get_contents( $path );
+		unlink( $path );
+		mkdir( $path );
+		touch( "$path/keep" );
+	}
+
+	/**
+	 * @AfterScenario
+	 */
+	public function restoreCronConfig( AfterScenarioScope $scope )
+	{
+		if ( null === $this->saved_cron_config ) {
+			return;
+		}
+		$path = self::cronConfigPath();
+		if ( is_dir( $path ) ) {
+			unlink( "$path/keep" );
+			rmdir( $path );
+		}
+		file_put_contents( $path, $this->saved_cron_config );
+		$this->saved_cron_config = null;
+	}
 
 	/**
 	 * @return array List of [ 'type' => job-exec|job-local, 'name' => ..., 'keys' => [ key => value ] ].

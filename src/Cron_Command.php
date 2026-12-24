@@ -112,9 +112,16 @@ class Cron_Command extends EE_Command {
 			$cron_data['user'] = $user;
 		}
 
-		Cron::create( $cron_data );
+		$id = Cron::create( $cron_data );
 
-		EE\Cron\Utils\update_cron_config();
+		$this->update_config_or_undo(
+			function () use ( $id ) {
+				$cron     = new Cron();
+				$cron->id = $id;
+				$cron->delete();
+			},
+			'created'
+		);
 
 		EE::success( 'Cron created successfully' );
 		EE\Utils\delem_log( 'ee cron add end' );
@@ -405,7 +412,13 @@ class Cron_Command extends EE_Command {
 
 		Cron::update( [ 'id' => $cron_id ], $data_to_update );
 
-		EE\Cron\Utils\update_cron_config();
+		$this->update_config_or_undo(
+			function () use ( $cron ) {
+				// $cron still holds the row as it was before the update.
+				$cron->save();
+			},
+			'updated'
+		);
 
 		EE::success( 'Cron update Successfully' );
 
@@ -527,8 +540,39 @@ class Cron_Command extends EE_Command {
 		}
 
 		$cron->delete();
-		EE\Cron\Utils\update_cron_config();
+
+		$this->update_config_or_undo(
+			function () use ( $cron ) {
+				$row = [];
+				foreach ( [ 'id', 'site_url', 'user', 'command', 'schedule' ] as $column ) {
+					$row[ $column ] = $cron->$column;
+				}
+				Cron::create( $row );
+			},
+			'deleted'
+		);
 
 		EE::success( 'Deleted cron with id ' . $id );
+	}
+
+	/**
+	 * Writes the scheduler config, or undoes the DB change and exits when it can't be written.
+	 *
+	 * @param callable $undo   Restores the cron table as it was before the change.
+	 * @param string   $action What the command did, for the error message.
+	 */
+	private function update_config_or_undo( callable $undo, $action ) {
+
+		if ( EE\Cron\Utils\update_cron_config() ) {
+			return;
+		}
+
+		$message = "Cron not $action: the cron scheduler config could not be written.";
+		try {
+			$undo();
+		} catch ( \Exception $e ) {
+			$message .= ' Its DB change could not be undone either: ' . $e->getMessage();
+		}
+		EE::error( $message );
 	}
 }
